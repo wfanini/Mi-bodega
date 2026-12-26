@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi Bodega</title>
+<meta name="claude:search" content="Punto de venta e inventario para una bodega. Escanea códigos de barras y QR, cobra en dólares o bolívares y muestra ventas y ganancias.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--tx:#14201b;--mu:#56655e;--ac:#0b6b3a;--ln:#d5ddd9;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101614;--card:#1a2320;--tx:#eef4f1;--mu:#a3b3ab;--ac:#1d7f4c;--ln:#33423b;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101614;--card:#1a2320;--tx:#eef4f1;--mu:#a3b3ab;--ac:#1d7f4c;--ln:#33423b;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:12px}
+nav{display:flex;gap:4px;margin-bottom:10px}nav button{flex:1;padding:10px 2px}
+button,input,label.b{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px}
+input{width:100%}button.p,label.b,nav .on{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700}
+label.b{display:block;text-align:center;flex:1}
+.r{display:flex;gap:8px;margin:8px 0;align-items:center}.r>*{flex:1;min-width:0}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin:8px 0}
+small{color:var(--mu)}.bad{color:var(--bad);font-weight:700}.big{font-size:28px;font-weight:800}
+#msg{min-height:22px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<nav id="nav"></nav>
+<div id="msg" role="status"></div>
+<div id="scan">
+ <div class="r"><label class="b">📷 Foto del código<input id="foto" type="file" accept="image/*" capture="environment" hidden></label><button id="live">Cámara en vivo</button></div>
+ <div id="reader"></div>
+ <div class="r"><input id="code" placeholder="O escribe el código" inputmode="numeric" aria-label="Código"><button id="ok" style="flex:0 0 70px">OK</button></div>
+</div>
+<div id="view"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let D={rate:0,prod:{},sales:[]},canSave=true;
+try{const s=localStorage.getItem('bodega');if(s)D=JSON.parse(s)}catch(e){canSave=false}
+let tab='Vender',cart={},form={},range=1,cam=null,last='',lastT=0;
+const save=()=>{try{if(!canSave)throw 0;localStorage.setItem('bodega',JSON.stringify(D))}catch(e){say('⚠️ No se pudo guardar en este teléfono',1)}};
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+const num=v=>parseFloat(String(v).replace(',','.'))||0;
+const usd=n=>'$'+n.toFixed(2);
+const bs=(n,r=D.rate)=>'Bs '+(n*r).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+function scanned(c){
+ c=c.trim();if(!c)return;
+ const p=D.prod[c];
+ if(tab==='Vender'){
+  if(!p){tab='Inventario';form={code:c};say('Producto nuevo: regístralo',1)}
+  else if((cart[c]||0)>=p.stock)say('No queda más '+p.name+' en inventario',1);
+  else{cart[c]=(cart[c]||0)+1;say('✓ '+p.name)}
+ }else{tab='Inventario';form={code:c,...p};say(p?'Producto existente: indica cuánto llegó':'Producto nuevo')}
+ if(navigator.vibrate)navigator.vibrate(80);
+ draw();
+}
+function stopCam(){if(cam){const c=cam;cam=null;c.stop().then(()=>c.clear()).catch(()=>{})}$('live').textContent='Cámara en vivo'}
+$('live').onclick=()=>{
+ if(cam)return stopCam();
+ if(!window.Html5Qrcode)return say('El escáner no cargó; revisa tu internet',1);
+ cam=new Html5Qrcode('reader');$('live').textContent='Detener cámara';
+ cam.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:150}},t=>{
+  if(t===last&&Date.now()-lastT<2500){lastT=Date.now();return}
+  last=t;lastT=Date.now();scanned(t)
+ }).catch(()=>{cam=null;$('live').textContent='Cámara en vivo';say('Cámara en vivo no disponible: usa “Foto del código”',1)});
+};
+$('foto').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;stopCam();
+ try{const q=new Html5Qrcode('reader');const t=await q.scanFile(f,false);q.clear();scanned(t)}
+ catch(x){say('No pude leer el código. Acércate, con buena luz y sin reflejos',1)}
+ e.target.value='';
+};
+const manual=()=>{scanned($('code').value);$('code').value=''};
+$('ok').onclick=manual;$('code').onkeydown=e=>{if(e.key==='Enter')manual()};
+
+const field=(id,l,v,n)=>`<label><small>${l}</small><input id="${id}" value="${esc(v??'')}" ${n?'inputmode="decimal"':''}></label>`;
+function draw(){
+ $('nav').innerHTML=['Vender','Inventario','Reportes','Tasa'].map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-v="${t}">${t}</button>`).join('');
+ $('scan').hidden=!(tab==='Vender'||tab==='Inventario');
+ if($('scan').hidden)stopCam();
+ let h='';
+ if(tab==='Vender'){
+  let tot=0;
+  for(const[c,q]of Object.entries(cart)){const p=D.prod[c];tot+=p.price*q;
+   h+=`<div class="c r"><span><b>${esc(p.name)}</b><br><small>${q} × ${usd(p.price)}</small></span><button style="flex:0 0 48px" data-a="less" data-v="${esc(c)}" aria-label="Quitar uno">−</button><button style="flex:0 0 48px" data-a="more" data-v="${esc(c)}" aria-label="Agregar uno">+</button></div>`}
+  h+=`<div class="c"><div class="big">${usd(tot)}</div><div class="big">${D.rate?bs(tot):'Bs —'}</div>${D.rate?'':'<span class="bad">Coloca la tasa en “Tasa”</span>'}</div>`;
+  if(tot)h+=`<div class="r"><button class="p" data-a="pay" data-v="USD">Cobrar en $</button><button class="p" data-a="pay" data-v="Bs">Cobrar en Bs</button></div>`;
+ }
+ if(tab==='Inventario'){
+  const f=form;
+  h=`<div class="c">${field('fc','Código',f.code)}${field('fn','Nombre del producto',f.name)}<div class="r">${field('fk','Costo $',f.cost,1)}${field('fp','Venta $',f.price,1)}</div><div class="r">${field('fq','Cantidad que llegó','',1)}${field('fm','Avisar si quedan',f.min??3,1)}</div><small>En inventario: ${f.stock||0}</small><div class="r"><button class="p" data-a="add">Guardar producto</button></div></div>`;
+  h+=Object.entries(D.prod).map(([c,p])=>`<button class="c" style="width:100%;text-align:left" data-a="edit" data-v="${esc(c)}"><b>${esc(p.name)}</b> · ${usd(p.price)}<br><span class="${p.stock<=p.min?'bad':''}">${p.stock<=p.min?'⚠️ Falla: ':''}quedan ${p.stock}</span></button>`).join('');
+ }
+ if(tab==='Reportes'){
+  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-range+1);
+  const S=D.sales.filter(s=>s.t>=d.getTime());
+  let v=0,g=0,u=0,b=0,top={};
+  for(const s of S){let t=0;for(const i of s.items){t+=i.price*i.q;g+=(i.price-i.cost)*i.q;top[i.name]=(top[i.name]||0)+i.q}v+=t;if(s.cur==='USD')u+=t;else b+=t*s.rate}
+  const low=Object.values(D.prod).filter(p=>p.stock<=p.min);
+  h=`<div class="r">${[[1,'Hoy'],[7,'7 días'],[30,'30 días']].map(([n,l])=>`<button class="${range===n?'p':''}" data-a="range" data-v="${n}">${l}</button>`).join('')}</div>
+  <div class="c"><small>Ventas (${S.length})</small><div class="big">${usd(v)}</div><small>Ganancia sobre el costo</small><div class="big">${usd(g)}</div></div>
+  <div class="c">Cobrado en dólares: <b>${usd(u)}</b><br>Cobrado en bolívares: <b>Bs ${b.toLocaleString('es-VE',{maximumFractionDigits:2})}</b></div>
+  <div class="c"><b>Más vendidos</b><br>${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,q])=>esc(n)+': '+q).join('<br>')||'Sin ventas'}</div>
+  <div class="c"><b>Fallas</b><br>${low.map(p=>`<span class="bad">${esc(p.name)}: ${p.stock}</span>`).join('<br>')||'Ninguna'}</div>`;
+ }
+ if(tab==='Tasa')h=`<div class="c">${field('tasa','Bolívares por 1 dólar',D.rate||'',1)}<div class="r"><button class="p" data-a="rate">Guardar tasa</button></div></div>
+  <div class="c"><b>Respaldo</b><br><small>Copia este texto y guárdalo (por ejemplo, en un chat contigo). Para recuperar, pégalo y toca Restaurar.</small><div class="r"><input id="bk" aria-label="Respaldo"></div><div class="r"><button data-a="copy">Copiar respaldo</button><button data-a="restore">Restaurar</button></div></div>`;
+ $('view').innerHTML=h;
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-a]');if(!el)return;const{a,v}=el.dataset;
+ if(a==='tab'){tab=v;form={};say('')}
+ if(a==='range')range=+v;
+ if(a==='more')return scanned(v);
+ if(a==='less'&&!--cart[v])delete cart[v];
+ if(a==='edit'){form={code:v,...D.prod[v]};scrollTo(0,0)}
+ if(a==='add'){
+  const c=$('fc').value.trim(),n=$('fn').value.trim(),price=num($('fp').value);
+  if(!c||!n||price<=0)return say('Faltan código, nombre o precio de venta',1);
+  D.prod[c]={name:n,cost:num($('fk').value),price,stock:Math.max(0,(D.prod[c]?.stock||0)+num($('fq').value)),min:num($('fm').value)};
+  form={};save();say('✓ Guardado: '+n);
+ }
+ if(a==='pay'){
+  if(v==='Bs'&&!D.rate)return say('Primero coloca la tasa',1);
+  const items=Object.entries(cart).map(([c,q])=>{const p=D.prod[c];p.stock-=q;return{name:p.name,q,price:p.price,cost:p.cost}});
+  D.sales.push({t:Date.now(),cur:v,rate:D.rate,items});cart={};save();say('✓ Venta registrada');
+ }
+ if(a==='rate'){D.rate=num($('tasa').value);save();say('✓ Tasa guardada')}
+ if(a==='copy'){const t=JSON.stringify(D);$('bk').value=t;$('bk').select();navigator.clipboard?.writeText(t).then(()=>say('✓ Respaldo copiado'),()=>say('Copia el texto seleccionado'));return}
+ if(a==='restore'){try{const x=JSON.parse($('bk').value);if(!x.prod||!x.sales)throw 0;D=x;cart={};save();say('✓ Respaldo restaurado')}catch(z){return say('Ese texto no es un respaldo válido',1)}}
+ draw();
+});
+draw();
+</script>
+</body>
+</html>
