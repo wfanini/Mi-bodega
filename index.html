@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mi Bodega</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6b3a">
 <meta name="claude:search" content="Punto de venta e inventario para una bodega. Escanea códigos de barras y QR, cobra en dólares o bolívares y muestra ventas y ganancias.">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
@@ -13,12 +15,13 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
 main{max-width:520px;margin:auto;padding:12px}
 nav{display:flex;gap:4px;margin-bottom:10px}nav button{flex:1;padding:10px 2px}
-button,input,label.b{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px}
-input{width:100%}button.p,label.b,nav .on{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700}
+button,input,select,label.b{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px}
+input,select{width:100%}button.p,label.b,nav .on{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700}
 label.b{display:block;text-align:center;flex:1}
 .r{display:flex;gap:8px;margin:8px 0;align-items:center}.r>*{flex:1;min-width:0}
 .c{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin:8px 0}
 small{color:var(--mu)}.bad{color:var(--bad);font-weight:700}.big{font-size:28px;font-weight:800}
+.th{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:0 0 56px!important}
 #msg{min-height:22px;font-weight:700}
 </style>
 </head>
@@ -45,6 +48,19 @@ const usd=n=>'$'+n.toFixed(2);
 const bs=(n,r=D.rate)=>'Bs '+(n*r).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
+const hoy=()=>new Date().toLocaleDateString('en-CA');
+let compra={sup:'',inv:'',pay:'contado',date:hoy()};
+const pic=(src,id)=>`<img class="th" ${id?'id="'+id+'"':''} src="${esc(src||'')}" alt="" ${src?'':'hidden'}>`;
+const ficha=p=>p.last?`<br><small>Última compra: ${esc(p.last.date)} · ${esc(p.last.sup||'sin proveedor')} · Fact. ${esc(p.last.inv||'—')} · ${esc(p.last.pay)}</small>`:'';
+document.addEventListener('change',e=>{
+ if(e.target.id!=='fimg'||!e.target.files[0])return;
+ stopCam();
+ const i=new Image(),u=URL.createObjectURL(e.target.files[0]);
+ i.onload=()=>{const k=document.createElement('canvas');k.width=k.height=160;const m=Math.min(i.width,i.height);
+  k.getContext('2d').drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,160,160);
+  form.img=k.toDataURL('image/jpeg',.7);$('prev').src=form.img;$('prev').hidden=false;URL.revokeObjectURL(u)};
+ i.onerror=()=>say('No pude abrir esa foto',1);i.src=u;
+});
 function scanned(c){
  c=c.trim();if(!c)return;
  const p=D.prod[c];
@@ -84,14 +100,17 @@ function draw(){
  if(tab==='Vender'){
   let tot=0;
   for(const[c,q]of Object.entries(cart)){const p=D.prod[c];tot+=p.price*q;
-   h+=`<div class="c r"><span><b>${esc(p.name)}</b><br><small>${q} × ${usd(p.price)}</small></span><button style="flex:0 0 48px" data-a="less" data-v="${esc(c)}" aria-label="Quitar uno">−</button><button style="flex:0 0 48px" data-a="more" data-v="${esc(c)}" aria-label="Agregar uno">+</button></div>`}
+   h+=`<div class="c r">${pic(p.img)}<span><b>${esc(p.name)}</b><br><small>${q} × ${usd(p.price)}</small></span><button style="flex:0 0 48px" data-a="less" data-v="${esc(c)}" aria-label="Quitar uno">−</button><button style="flex:0 0 48px" data-a="more" data-v="${esc(c)}" aria-label="Agregar uno">+</button></div>`}
   h+=`<div class="c"><div class="big">${usd(tot)}</div><div class="big">${D.rate?bs(tot):'Bs —'}</div>${D.rate?'':'<span class="bad">Coloca la tasa en “Tasa”</span>'}</div>`;
   if(tot)h+=`<div class="r"><button class="p" data-a="pay" data-v="USD">Cobrar en $</button><button class="p" data-a="pay" data-v="Bs">Cobrar en Bs</button></div>`;
  }
  if(tab==='Inventario'){
   const f=form;
-  h=`<div class="c">${field('fc','Código',f.code)}${field('fn','Nombre del producto',f.name)}<div class="r">${field('fk','Costo $',f.cost,1)}${field('fp','Venta $',f.price,1)}</div><div class="r">${field('fq','Cantidad que llegó','',1)}${field('fm','Avisar si quedan',f.min??3,1)}</div><small>En inventario: ${f.stock||0}</small><div class="r"><button class="p" data-a="add">Guardar producto</button></div></div>`;
-  h+=Object.entries(D.prod).map(([c,p])=>`<button class="c" style="width:100%;text-align:left" data-a="edit" data-v="${esc(c)}"><b>${esc(p.name)}</b> · ${usd(p.price)}<br><span class="${p.stock<=p.min?'bad':''}">${p.stock<=p.min?'⚠️ Falla: ':''}quedan ${p.stock}</span></button>`).join('');
+  h=`<div class="c">${field('fc','Código',f.code)}${field('fn','Nombre del producto',f.name)}<div class="r">${field('fk','Costo $',f.cost,1)}${field('fp','Venta $',f.price,1)}</div><div class="r">${field('fq','Cantidad que llegó','',1)}${field('fm','Avisar si quedan',f.min??3,1)}</div><div class="r">${pic(f.img,'prev')}<label class="b">🖼️ Foto del producto<input id="fimg" type="file" accept="image/*" capture="environment" hidden></label></div>
+${field('sup','Proveedor',compra.sup)}<div class="r">${field('inv','N.º de factura',compra.inv)}<label><small>Fecha de compra</small><input id="date" type="date" value="${esc(compra.date)}"></label></div>
+<label><small>Forma de compra</small><select id="pay">${['contado','crédito'].map(o=>`<option ${o===compra.pay?'selected':''}>${o}</option>`).join('')}</select></label>
+<small>En inventario: ${f.stock||0}</small>${ficha(f)}<div class="r"><button class="p" data-a="add">Guardar producto</button></div></div>`;
+  h+=Object.entries(D.prod).map(([c,p])=>`<button class="c" style="width:100%;text-align:left" data-a="edit" data-v="${esc(c)}">${pic(p.img)}<br><b>${esc(p.name)}</b> · ${usd(p.price)}<br><span class="${p.stock<=p.min?'bad':''}">${p.stock<=p.min?'⚠️ Falla: ':''}quedan ${p.stock}</span>${ficha(p)}</button>`).join('');
  }
  if(tab==='Reportes'){
   const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-range+1);
@@ -106,9 +125,13 @@ function draw(){
   <div class="c"><b>Fallas</b><br>${low.map(p=>`<span class="bad">${esc(p.name)}: ${p.stock}</span>`).join('<br>')||'Ninguna'}</div>`;
  }
  if(tab==='Tasa')h=`<div class="c">${field('tasa','Bolívares por 1 dólar',D.rate||'',1)}<div class="r"><button class="p" data-a="rate">Guardar tasa</button></div></div>
-  <div class="c"><b>Respaldo</b><br><small>Copia este texto y guárdalo (por ejemplo, en un chat contigo). Para recuperar, pégalo y toca Restaurar.</small><div class="r"><input id="bk" aria-label="Respaldo"></div><div class="r"><button data-a="copy">Copiar respaldo</button><button data-a="restore">Restaurar</button></div></div>`;
+  <div class="c"><b>Respaldo</b><br><small>Guarda el archivo y envíatelo por WhatsApp como documento.</small><div class="r"><button data-a="down">Descargar respaldo</button><label class="b">Restaurar<input id="rest" type="file" accept=".json,application/json" hidden></label></div></div>`;
  $('view').innerHTML=h;
 }
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='rest'||!e.target.files[0])return;
+ try{const x=JSON.parse(await e.target.files[0].text());if(!x.prod||!x.sales)throw 0;D=x;cart={};save();draw();say('✓ Respaldo restaurado')}catch(z){say('Ese archivo no es un respaldo válido',1)}
+});
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a]');if(!el)return;const{a,v}=el.dataset;
  if(a==='tab'){tab=v;form={};say('')}
@@ -119,7 +142,10 @@ document.addEventListener('click',e=>{
  if(a==='add'){
   const c=$('fc').value.trim(),n=$('fn').value.trim(),price=num($('fp').value);
   if(!c||!n||price<=0)return say('Faltan código, nombre o precio de venta',1);
-  D.prod[c]={name:n,cost:num($('fk').value),price,stock:Math.max(0,(D.prod[c]?.stock||0)+num($('fq').value)),min:num($('fm').value)};
+  D.prod[c]={name:n,cost:num($('fk').value),price,stock:Math.max(0,(D.prod[c]?.stock||0)+num($('fq').value)),min:num($('fm').value),img:form.img||D.prod[c]?.img,last:D.prod[c]?.last};
+  const q=num($('fq').value);
+  if(q>0){compra={sup:$('sup').value.trim(),inv:$('inv').value.trim(),pay:$('pay').value,date:$('date').value};
+   D.prod[c].last={...compra};(D.purch=D.purch||[]).push({code:c,q,cost:D.prod[c].cost,...compra})}
   form={};save();say('✓ Guardado: '+n);
  }
  if(a==='pay'){
@@ -128,11 +154,12 @@ document.addEventListener('click',e=>{
   D.sales.push({t:Date.now(),cur:v,rate:D.rate,items});cart={};save();say('✓ Venta registrada');
  }
  if(a==='rate'){D.rate=num($('tasa').value);save();say('✓ Tasa guardada')}
- if(a==='copy'){const t=JSON.stringify(D);$('bk').value=t;$('bk').select();navigator.clipboard?.writeText(t).then(()=>say('✓ Respaldo copiado'),()=>say('Copia el texto seleccionado'));return}
- if(a==='restore'){try{const x=JSON.parse($('bk').value);if(!x.prod||!x.sales)throw 0;D=x;cart={};save();say('✓ Respaldo restaurado')}catch(z){return say('Ese texto no es un respaldo válido',1)}}
+ if(a==='down'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));l.download='respaldo-bodega-'+hoy()+'.json';l.click();say('✓ Respaldo en Descargas');return}
  draw();
 });
 draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(!navigator.onLine)return;say('✓ Lista para usar sin internet')}).catch(()=>{});
+navigator.storage?.persist?.();
 </script>
 </body>
 </html>
