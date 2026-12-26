@@ -99,7 +99,7 @@ $('ok').onclick=manual;$('code').onkeydown=e=>{if(e.key==='Enter')manual()};
 
 const field=(id,l,v,n)=>`<label><small>${l}</small><input id="${id}" value="${esc(v??'')}" ${n?'inputmode="decimal"':''}></label>`;
 function draw(){
- $('nav').innerHTML=['Vender','Inventario','Reportes','Tasa'].map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-v="${t}">${t}</button>`).join('');
+ $('nav').innerHTML=['Vender','Inventario','Reportes','Más','Tasa'].map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-v="${t}">${t}</button>`).join('');
  $('scan').hidden=!(tab==='Vender'||tab==='Inventario');
  if($('scan').hidden)stopCam();
  let h='';
@@ -109,33 +109,34 @@ function draw(){
   for(const[c,q]of Object.entries(cart)){const p=D.prod[c],kg=p.tipo==='peso';
    h+=`<div class="c r">${pic(p.img)}<span><b>${esc(p.name)}</b><br><small>${kg?usd(p.price)+' por kg':q+' × '+usd(p.price)}</small></span>${kg?`<input data-w="${esc(c)}" value="${q?r3(q*1000):''}" placeholder="gramos" inputmode="decimal" aria-label="Gramos"><button style="flex:0 0 48px" data-a="del" data-v="${esc(c)}" aria-label="Quitar">✕</button>`:`<button style="flex:0 0 48px" data-a="less" data-v="${esc(c)}" aria-label="Quitar uno">−</button><button style="flex:0 0 48px" data-a="more" data-v="${esc(c)}" aria-label="Agregar uno">+</button>`}</div>`}
   h+=`<div class="c"><div id="tot">${totHtml(total())}</div>${D.rate?'':'<span class="bad">Coloca la tasa en “Tasa”</span>'}</div>`;
-  if(Object.keys(cart).length)h+=`<div class="r"><button class="p" data-a="pay" data-v="USD">Cobrar en $</button><button class="p" data-a="pay" data-v="Bs">Cobrar en Bs</button></div><div class="r"><button class="bad" data-a="cancel">✕ Cancelar compra</button></div>`;
+  if(Object.keys(cart).length)h+=`<label><small>Forma de pago</small><select id="met">${MET.concat('Fiado').map(m=>`<option>${m}</option>`).join('')}</select></label><input id="cli" placeholder="Nombre del cliente (si es fiado)"><div class="r"><button class="p" data-a="pay">Cobrar</button></div><div class="r"><button class="bad" data-a="cancel">✕ Cancelar compra</button></div>`;
  }
  if(tab==='Inventario'){
   const f=form;
   h=`<div class="c">${field('fc','Código',f.code)}<div class="r"><button data-a="gen">Crear código (sin barras)</button></div>${field('fn','Nombre del producto',f.name)}
 <label><small>Se vende</small><select id="tipo">${[['unidad','Por unidad'],['peso','Por peso (kg)'],['caja','Por paquete, llega en caja']].map(([v,l])=>`<option value="${v}" ${v===f.tipo?'selected':''}>${l}</option>`).join('')}</select></label>
-<div id="caja" ${f.tipo==='caja'?'':'hidden'}><div class="r">${field('ub','Unidades por caja',f.ub??360,1)}${field('up','Por paquete',f.up??15,1)}</div><div class="r">${field('nc','Cajas que llegaron','',1)}${field('cc','Costo de la caja $','',1)}</div><small>Precio de venta y aviso son por paquete.</small></div><div class="r">${field('fk','Costo $ (unid. o kg)',f.cost,1)}${field('fp','Venta $',f.price,1)}</div><div class="r">${field('fq','Llegó (unid. o kg)','',1)}${field('fm','Avisar si quedan',f.min??3,1)}</div><div class="r">${pic(f.img,'prev')}<label class="b">🖼️ Foto del producto<input id="fimg" type="file" accept="image/*" capture="environment" hidden></label></div>
+<div id="caja" ${f.tipo==='caja'?'':'hidden'}><div class="r">${field('ub','Unidades por caja',f.ub??360,1)}${field('up','Por paquete',f.up??15,1)}</div><div class="r">${field('nc','Cajas que llegaron','',1)}${field('cc','Costo de la caja $','',1)}</div><small>Precio de venta y aviso son por paquete.</small></div><div class="r">${field('fk','Costo $ (unid. o kg)',f.cost,1)}${field('fp','Venta $',f.price,1)}</div><div class="r">${field('mg','Ganancia % deseada','',1)}<button data-x="margen">Calcular precio</button></div><div class="r">${field('fq','Llegó (unid. o kg)','',1)}${field('fm','Avisar si quedan',f.min??3,1)}</div><div class="r">${pic(f.img,'prev')}<label class="b">🖼️ Foto del producto<input id="fimg" type="file" accept="image/*" capture="environment" hidden></label></div>
 ${field('sup','Proveedor',compra.sup)}<div class="r">${field('inv','N.º de factura',compra.inv)}<label><small>Fecha de compra</small><input id="date" type="date" value="${esc(compra.date)}"></label></div>
 <label><small>Forma de compra</small><select id="pay">${['contado','crédito'].map(o=>`<option ${o===compra.pay?'selected':''}>${o}</option>`).join('')}</select></label>
 <small>En inventario: ${f.stock||0}</small>${ficha(f)}<div class="r"><button class="p" data-a="add">Guardar producto</button></div></div>`;
-  h+=Object.entries(D.prod).map(([c,p])=>`<button class="c" style="width:100%;text-align:left" data-a="edit" data-v="${esc(c)}">${pic(p.img)}<br><b>${esc(p.name)}</b> · ${usd(p.price)}<br><span class="${p.stock<=p.min?'bad':''}">${p.stock<=p.min?'⚠️ Falla: ':''}quedan ${p.stock}${p.tipo==='peso'?' kg':p.tipo==='caja'?' paquetes':''}</span>${ficha(p)}</button>`).join('');
+  h+=Object.entries(D.prod).map(([c,p])=>`<button class="c" style="width:100%;text-align:left" data-a="edit" data-v="${esc(c)}">${pic(p.img)}<br><b>${esc(p.name)}</b> · ${usd(p.price)}${D.rate?' · '+bs(p.price):''}<br><span class="${p.stock<=p.min?'bad':''}">${p.stock<=p.min?'⚠️ Falla: ':''}quedan ${p.stock}${p.tipo==='peso'?' kg':p.tipo==='caja'?' paquetes':''}</span>${ficha(p)}</button>`).join('');
  }
  if(tab==='Reportes'){
   const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-range+1);
   const S=D.sales.filter(s=>s.t>=d.getTime());
   let v=0,g=0,u=0,b=0,top={};
-  for(const s of S){let t=0;for(const i of s.items){t+=i.price*i.q;g+=(i.price-i.cost)*i.q;top[i.name]=(top[i.name]||0)+i.q}v+=t;if(s.cur==='USD')u+=t;else b+=t*s.rate}
+  for(const s of S){let t=0;for(const i of s.items){t+=i.price*i.q;g+=(i.price-i.cost)*i.q;top[i.name]=(top[i.name]||0)+i.q}v+=t;if(s.cur==='USD')u+=t;else if(s.cur==='Bs')b+=t*s.rate}
   const low=Object.values(D.prod).filter(p=>p.stock<=p.min);
   h=`<div class="r">${[[1,'Hoy'],[7,'7 días'],[30,'30 días']].map(([n,l])=>`<button class="${range===n?'p':''}" data-a="range" data-v="${n}">${l}</button>`).join('')}</div>
   <div class="c"><small>Ventas (${S.length})</small><div class="big">${usd(v)}</div><small>Ganancia sobre el costo</small><div class="big">${usd(g)}</div></div>
   <div class="c">Cobrado en dólares: <b>${usd(u)}</b><br>Cobrado en bolívares: <b>Bs ${b.toLocaleString('es-VE',{maximumFractionDigits:2})}</b></div>
+  <div class="c">Pérdidas y consumo (al costo): <b>${usd(D.loss.filter(l=>l.t>=d.getTime()).reduce((n,l)=>n+l.q*l.cost,0))}</b></div>
   <div class="c"><b>Más vendidos</b><br>${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,q])=>esc(n)+': '+q).join('<br>')||'Sin ventas'}</div>
   <div class="c"><b>Fallas</b><br>${low.map(p=>`<span class="bad">${esc(p.name)}: ${p.stock}</span>`).join('<br>')||'Ninguna'}</div>`;
  }
  if(tab==='Tasa')h=`<div class="c">${field('tasa','Bolívares por 1 dólar',D.rate||'',1)}<div class="r"><button class="p" data-a="rate">Guardar tasa</button></div></div>
   <div class="c"><b>Respaldo</b><br><small>Guarda el archivo y envíatelo por WhatsApp como documento.</small><div class="r"><button data-a="down">Descargar respaldo</button><label class="b">Restaurar<input id="rest" type="file" accept=".json,application/json" hidden></label></div></div>`;
- $('view').innerHTML=h;
+ $('view').innerHTML=extra(h);buscar();
 }
 document.addEventListener('change',async e=>{
  if(e.target.id!=='rest'||!e.target.files[0])return;
@@ -167,15 +168,48 @@ document.addEventListener('click',e=>{
  if(a==='gen'){let i=1;while(D.prod['INT-'+i])i++;$('fc').value='INT-'+i;return}
  if(a==='pay'){
   for(const[c,q]of Object.entries(cart)){const p=D.prod[c];if(q<=0||q>p.stock)return say('Revisa la cantidad de '+p.name+' (hay '+p.stock+')',1)}
-  if(v==='Bs'&&!D.rate)return say('Primero coloca la tasa',1);
+  const met=$('met').value,cli=$('cli').value.trim(),cur=met==='Fiado'?'Fiado':met==='Efectivo $'?'USD':'Bs';
+  if(cur==='Bs'&&!D.rate)return say('Primero coloca la tasa',1);
+  if(cur==='Fiado'){if(!cli)return say('Escribe el nombre del cliente',1);D.fiado.push({t:Date.now(),cli,usd:total()})}
   const items=Object.entries(cart).map(([c,q])=>{const p=D.prod[c];p.stock=r3(p.stock-q);return{name:p.name,q,price:p.price,cost:p.cost}});
-  D.sales.push({t:Date.now(),cur:v,rate:D.rate,items});cart={};save();say('✓ Venta registrada');
+  D.sales.push({t:Date.now(),cur,met,rate:D.rate,items});cart={};save();say('✓ Venta registrada');
  }
  if(a==='rate'){D.rate=num($('tasa').value);save();say('✓ Tasa guardada')}
- if(a==='down'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));l.download='respaldo-bodega-'+hoy()+'.json';l.click();say('✓ Respaldo en Descargas');return}
+ if(a==='down'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));l.download='respaldo-bodega-'+hoy()+'.json';l.click();D.bk=hoy();save();say('✓ Respaldo en Descargas');return}
  draw();
 });
+const MET=['Efectivo $','Efectivo Bs','Pago Móvil','Punto'];
+const wa=t=>'https://wa.me/?text='+encodeURIComponent(t);
+const deudas=()=>D.fiado.reduce((o,f)=>(o[f.cli]=(o[f.cli]||0)+f.usd,o),{});
+function init(){D.fiado=D.fiado||[];D.loss=D.loss||[];D.purch=D.purch||[]}
+function buscar(){const q=($('q')?.value||'').toLowerCase();if($('res'))$('res').innerHTML=q?Object.entries(D.prod).filter(([c,p])=>p.name.toLowerCase().includes(q)).slice(0,6).map(([c,p])=>`<button style="flex:1 0 45%" data-a="${tab==='Vender'?'more':'edit'}" data-v="${esc(c)}">${esc(p.name)}</button>`).join(''):''}
+$('scan').insertAdjacentHTML('beforeend','<input id="q" placeholder="🔍 Buscar producto por nombre"><div class="r" id="res" style="flex-wrap:wrap"></div>');
+$('q').oninput=buscar;
+function extra(h){
+ init();
+ if(tab!=='Más')return h;
+ const hoyT=new Date().setHours(0,0,0,0),caja={};
+ for(const s of D.sales)if(s.t>=hoyT&&s.cur!=='Fiado'){const m=s.met||(s.cur==='USD'?'Efectivo $':'Efectivo Bs');caja[m]=(caja[m]||0)+s.items.reduce((n,i)=>n+i.price*i.q,0)*(s.cur==='USD'?1:s.rate)}
+ for(const f of D.fiado)if(f.t>=hoyT&&f.met)caja[f.met]=(caja[f.met]||0)-f.usd*(f.met==='Efectivo $'?1:f.rate);
+ const sec=(t,b,o)=>`<details class="c" ${o?'open':''}><summary><b>${t}</b></summary>${b}</details>`;
+ const fi=Object.entries(deudas()).filter(([,v])=>v>0.004).map(([n,v])=>`<div class="c"><b>${esc(n)}</b>: ${usd(v)} ${D.rate?'· '+bs(v):''}<div class="r"><input data-ab="${esc(n)}" placeholder="Abono en $" inputmode="decimal"><select data-am="${esc(n)}">${MET.map(m=>`<option>${m}</option>`).join('')}</select></div><div class="r"><button data-x="abono" data-v="${esc(n)}">Abonar</button><a href="${wa('Hola '+n+', le recuerdo su saldo pendiente: '+usd(v)+'. ¡Gracias!')}" target="_blank" style="color:inherit">Recordar por WhatsApp</a></div></div>`).join('')||'<p>Nadie debe</p>';
+ const g={};for(const p of D.purch)if(p.pay==='crédito'&&!p.paid){const k=(p.sup||'Sin proveedor')+' · Fact. '+(p.inv||'—');g[k]=g[k]||{t:0,d:p.date,v:p.due||''};g[k].t+=p.q*p.cost}
+ const pr=Object.entries(g).map(([k,x])=>`<div class="c">${esc(k)}<br><b>${usd(x.t)}</b> · compra ${esc(x.d)}<div class="r"><label><small>Vence</small><input type="date" data-due="${esc(k)}" value="${esc(x.v)}"></label><button data-x="pagada" data-v="${esc(k)}">Marcar pagada</button></div></div>`).join('')||'<p>Sin deudas</p>';
+ const low=Object.values(D.prod).filter(p=>p.stock<=p.min);
+ const li=low.length?low.map(p=>esc(p.name)+' (quedan '+p.stock+')').join('<br>')+`<p><a href="${wa('Lista de compras:\n'+low.map(p=>'- '+p.name).join('\n'))}" target="_blank" style="color:inherit">Enviar por WhatsApp</a></p>`:'<p>Nada en falla</p>';
+ const pe=`<select id="lp">${Object.entries(D.prod).map(([c,p])=>`<option value="${esc(c)}">${esc(p.name)}</option>`).join('')}</select><div class="r"><input id="lq" placeholder="Cantidad o kg" inputmode="decimal"><select id="lm"><option>Roto</option><option>Dañado</option><option>Consumo en casa</option></select></div><div class="r"><button data-x="perdida">Registrar</button></div>`;
+ return sec('Cierre de caja de hoy',MET.map(m=>`<p>${m}: <b>${m==='Efectivo $'?usd(caja[m]||0):'Bs '+(caja[m]||0).toLocaleString('es-VE',{maximumFractionDigits:2})}</b></p>`).join(''),1)+sec('Fiados',fi)+sec('Deudas con proveedores',pr)+sec('Lista de compras',li)+sec('Pérdidas y consumo',pe);
+}
+document.addEventListener('change',e=>{const k=e.target.dataset.due;if(k===undefined)return;for(const p of D.purch)if(p.pay==='crédito'&&(p.sup||'Sin proveedor')+' · Fact. '+(p.inv||'—')===k)p.due=e.target.value;save()});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-x]');if(!el)return;const{x,v}=el.dataset;
+ if(x==='margen'){let c=num($('fk').value);if($('tipo').value==='caja'&&num($('cc').value))c=num($('cc').value)*num($('up').value)/num($('ub').value);if(!c||!$('mg').value)return say('Coloca el costo y el porcentaje',1);$('fp').value=(c*(1+num($('mg').value)/100)).toFixed(2);return say('✓ Precio calculado')}
+ if(x==='abono'){const card=el.closest('.c'),m=num(card.querySelector('[data-ab]').value),met=card.querySelector('[data-am]').value;if(m<=0||m>deudas()[v]+0.004)return say('Revisa el monto',1);if(met!=='Efectivo $'&&!D.rate)return say('Primero coloca la tasa',1);D.fiado.push({t:Date.now(),cli:v,usd:-m,met,rate:D.rate});say('✓ Abono guardado')}
+ if(x==='pagada'){for(const p of D.purch)if((p.sup||'Sin proveedor')+' · Fact. '+(p.inv||'—')===v&&p.pay==='crédito')p.paid=hoy();say('✓ Marcada como pagada')}
+ if(x==='perdida'){const p=D.prod[$('lp').value],q=num($('lq').value);if(!p||q<=0||q>p.stock)return say('Revisa la cantidad',1);p.stock=r3(p.stock-q);D.loss.push({t:Date.now(),name:p.name,q,cost:p.cost,why:$('lm').value});say('✓ Registrado')}
+ save();draw();
+});
 draw();
+if(D.sales.length&&D.bk!==hoy())say('💾 Recuerda descargar tu respaldo en Tasa',1);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(!navigator.onLine)return;say('✓ Lista para usar sin internet')}).catch(()=>{});
 navigator.storage?.persist?.();
 </script>
